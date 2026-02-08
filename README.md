@@ -281,9 +281,10 @@ Due to browser autoplay policies, Web Audio Context initializes on first user in
 
 ```
 /
-├── meow-sys.html          # Complete self-contained application
+├── index.html             # Complete self-contained application
 ├── README.md              # This file
-└── meow-sys-spec.md       # Original technical specification
+└── docs/
+  └── meow-sys-spec.md   # Original technical specification
 ```
 
 ## Credits

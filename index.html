@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MEOW.SYS</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'IBM Plex Mono', 'Courier New', monospace;
+            background: #000;
+            color: #33ff33;
+            overflow: hidden;
+            cursor: none;
+        }
+        
+        body * {
+            cursor: inherit;
+        }
+        
+        button {
+            cursor: pointer !important;
+        }
+        
+        #container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        #terminal {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            padding: 20px;
+            font-size: 14px;
+            line-height: 1.4;
+            overflow: hidden;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        
+        .line {
+            margin: 2px 0;
+        }
+        
+        .cursor {
+            display: inline-block;
+            width: 8px;
+            height: 16px;
+            background: #33ff33;
+            animation: blink 1s infinite;
+            margin-left: 2px;
+        }
+        
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+        
+        .error { color: #ff3333; }
+        .warn { color: #ffaa33; }
+        
+        #cursor-glow {
+            position: fixed;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(51, 255, 51, 0.6), transparent);
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            z-index: 1000;
+        }
+        
+        #canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+        
+        #flash {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: white;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 200;
+        }
+        
+        #mute-btn {
+            position: fixed;
+            bottom: 10px;
+            right: 10px;
+            background: rgba(51, 255, 51, 0.1);
+            border: 1px solid #33ff33;
+            color: #33ff33;
+            padding: 5px 10px;
+            font-family: inherit;
+            font-size: 10px;
+            cursor: pointer;
+            z-index: 300;
+            pointer-events: auto;
+        }
+        
+        #mute-btn:hover {
+            background: rgba(51, 255, 51, 0.2);
+        }
+        
+        #mute-btn:active {
+            background: rgba(51, 255, 51, 0.3);
+        }
+        
+        #bios-logo {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            z-index: 500;
+            opacity: 0;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 14px;
+            color: #33ff33;
+            padding: 40px;
+        }
+        
+        #bios-logo .left-text {
+            max-width: 60%;
+        }
+        
+        #bios-logo .right-logo {
+            position: absolute;
+            top: 40px;
+            right: 40px;
+            font-size: 11px;
+            line-height: 1.2;
+            white-space: pre;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="bios-logo">
+            <div class="left-text">
+                <div>Award Medallion BIOS v6.0, An Energy Star Ally</div>
+                <div>Copyright (C) 1984-2000, Award Software, Inc.</div>
+                <br>
+                <div>FELIX F3B-F ACPI BIOS Revision 1006 Beta 003</div>
+                <br>
+                <div>Award Plug and Play BIOS Extension v1.0A</div>
+                <div>Initialize Plug and Play Cards...</div>
+                <div>PNP Init Completed</div>
+            </div>
+            <div class="right-logo">        ╱╲
+       ╱  ╲
+      ╱ ^.^ ╲
+     ╱  ───  ╲
+    ╱    ║    ╲
+   ╱─────║─────╲
+  ╱      ║      ╲
+ ╱       ║       ╲
+╱________║________╲
+
+    Energy★
+EPA POLLUTION PREVENTER</div>
+        </div>
+        <div id="terminal"></div>
+        <canvas id="canvas"></canvas>
+        <div id="cursor-glow"></div>
+        <div id="flash"></div>
+        <button id="mute-btn">MUTE</button>
+    </div>
+
+    <script>
+        // ============================================
+        // GLOBAL STATE
+        // ============================================
+        const state = {
+            seed: Math.random() * 10000,
+            corruptionLevel: 0,
+            instabilityIndex: 0,
+            thresholdsPassed: [false, false, false, false],
+            mouseX: 0,
+            mouseY: 0,
+            mouseVelocity: 0,
+            lastMouseX: 0,
+            lastMouseY: 0,
+            lastMoveTime: Date.now(),
+            lastClickTime: 0,
+            isIdle: false,
+            lines: [],
+            maxLines: 50,
+            bootComplete: false,
+            rebooting: false,
+            stabilizing: false,
+            flushedAt60: false,
+            flushedAt80: false,
+            audioEnabled: true,
+            audioContext: null,
+            startTime: Date.now()
+        };
+
+        // ============================================
+        // DATA BANKS
+        // ============================================
+        const severities = ['DEBUG', 'INFO', 'WARN', 'ERROR', 'FATAL', 'PANIC', 'CRITICAL'];
+        const catSystems = ['whisker array', 'paw drivers', 'purr engine', 'tail servo', 'MEOW.SYS', 
+                           'catnip buffer', 'belly partition', 'claw interface', 'toe bean allocator', 'loaf compiler'];
+        const catProblems = ['furball in stack', 'yarn overflow', 'excessive loafing', 'zoomies detected',
+                            'toe bean corruption', 'recursive purr', 'segmentation fault (mice eaten)',
+                            'unknown claw syscall', 'curiosity limit exceeded'];
+        const systemActions = ['Initializing', 'Loading', 'Mounting', 'Checking', 'Verifying', 'Scanning', 'Calibrating'];
+        const statuses = ['OK', 'FAILED', 'WARN', 'TIMEOUT', 'CORRUPTED'];
+        const locations = ['yarn.c:447', 'meow.sys:line 999', '/dev/catnip', 'kernel.purr:22', 
+                          'tail_wag.h:88', 'paw.c:404', 'whisker.ko:1337'];
+        const processNames = ['kittend', 'meow_scheduler', 'purr_daemon', 'whisker_mgr', 'catnip_srv'];
+
+        const asciiCats = [
+            '=^.^=',
+            '^._.^',
+            '>^.^<',
+            '(=^・^=)',
+            '~(=^‥^)ノ',
+            ' /\\_/\\\n( o.o )\n > ^ <',
+            '  |\\__/|\n  (• . •)\n  />  <\\',
+            ' /\\_/\\\n/( o.o )\\\n > ^ <',
+            '    /\\_/\\\n   ( o.o )\n  /|  ^  |\\\n ( |  ~  | )\n  \\|_____|/',
+            '   /\\___/\\\n  (  o o  )\n  (  =^=  )\n   |  ~  |\n  (|     |)\n   |  |  |'
+        ];
+
+        const bootMessages = [
+            'BIOS v4.2.7-FELINE',
+            'Initializing whisker array... OK',
+            'Loading MEOW.SYS... OK',
+            'Mounting /dev/belly... OK',
+            'Checking paw integrity... OK',
+            'Starting purr engine... OK',
+            'Calibrating tail servo... OK'
+        ];
+
+        // ============================================
+        // UTILITY FUNCTIONS
+        // ============================================
+        function random(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        function randomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        function pick(arr) {
+            return arr[Math.floor(Math.random() * arr.length)];
+        }
+
+        function getTimestamp() {
+            const now = new Date();
+            const h = String(now.getHours()).padStart(2, '0');
+            const m = String(now.getMinutes()).padStart(2, '0');
+            const s = String(now.getSeconds()).padStart(2, '0');
+            return `${h}:${m}:${s}`;
+        }
+
+        function corruptText(text, intensity) {
+            if (Math.random() > intensity) return text;
+            
+            const corruptions = {
+                'a': ['@', '4', 'a'],
+                'e': ['3', 'e', '€'],
+                'o': ['0', 'ø', 'o'],
+                'i': ['1', '!', 'i'],
+                's': ['$', '5', 's']
+            };
+            
+            let result = '';
+            for (let char of text) {
+                if (Math.random() < intensity * 0.3) {
+                    const lower = char.toLowerCase();
+                    if (corruptions[lower]) {
+                        result += pick(corruptions[lower]);
+                    } else if (Math.random() < 0.1) {
+                        result += pick(['█', '▓', '▒', '░', '�']);
+                    } else {
+                        result += char;
+                    }
+                } else {
+                    result += char;
+                }
+            }
+            return result;
+        }
+
+        function injectCat(text, probability) {
+            if (Math.random() < probability) {
+                const cat = pick(asciiCats.slice(0, 5)); // Use small cats for inline
+                const pos = randomInt(0, text.length);
+                return text.slice(0, pos) + ' ' + cat + ' ' + text.slice(pos);
+            }
+            return text;
+        }
+
+        // ============================================
+        // LOG GENERATION
+        // ============================================
+        function generateLogMessage() {
+            const corruption = state.corruptionLevel / 100;
+            const templates = [
+                `[${getTimestamp()}] ${pick(severities)}: ${pick(catProblems)} at ${pick(locations)}`,
+                `${pick(systemActions)} ${pick(catSystems)}... ${pick(statuses)}`,
+                `${pick(processNames)} encountered ${pick(catProblems)}`,
+                `WARNING: ${pick(catSystems)} exceeded threshold (${randomInt(80, 120)}/${randomInt(50, 100)})`,
+                `FATAL: ${pick(catProblems).toUpperCase()}`
+            ];
+            
+            let message = pick(templates);
+            
+            // Apply corruption
+            if (Math.random() < corruption * 0.8) {
+                message = corruptText(message, corruption * 0.5);
+            }
+            
+            // Maybe inject small cat
+            if (Math.random() < corruption * 0.3) {
+                message = injectCat(message, 0.5);
+            }
+            
+            return message;
+        }
+
+        function spawnASCIICat() {
+            const cat = pick(asciiCats);
+            const lines = cat.split('\n');
+            lines.forEach(line => addLine(line, '', true));
+        }
+
+        // ============================================
+        // TERMINAL RENDERING
+        // ============================================
+        const terminal = document.getElementById('terminal');
+
+        function addLine(text, className = '', skipScroll = false) {
+            const line = document.createElement('div');
+            line.className = 'line ' + className;
+            line.textContent = text;
+            terminal.appendChild(line);
+            
+            state.lines.push(line);
+            
+            // Limit lines
+            if (state.lines.length > state.maxLines) {
+                const removed = state.lines.shift();
+                removed.remove();
+            }
+            
+            if (!skipScroll) {
+                terminal.scrollTop = terminal.scrollHeight;
+            }
+        }
+
+        function clearTerminal() {
+            terminal.innerHTML = '';
+            state.lines = [];
+        }
+
+        // ============================================
+        // BOOT SEQUENCE
+        // ============================================
+        async function bootSequence() {
+            clearTerminal();
+            
+            const biosLogo = document.getElementById('bios-logo');
+            
+            // Show BIOS screen
+            biosLogo.style.opacity = '1';
+            
+            // Play POST beep (continuous for 1 second)
+            initAudio();
+            playPOSTBeep(1000);
+            
+            // Wait during BIOS screen (longer pause)
+            await new Promise(resolve => setTimeout(resolve, 3000));
+            
+            // Fade out BIOS
+            biosLogo.style.transition = 'opacity 0.3s';
+            biosLogo.style.opacity = '0';
+            
+            // Pause before terminal messages start
+            await new Promise(resolve => setTimeout(resolve, 800));
+            
+            // Start boot messages
+            for (let i = 0; i < bootMessages.length; i++) {
+                await new Promise(resolve => setTimeout(resolve, random(100, 300)));
+                addLine(bootMessages[i]);
+                playBeep(440, 50);
+            }
+            
+            // First glitch
+            await new Promise(resolve => setTimeout(resolve, 500));
+            const glitchMsg = 'Checking paw integrity... paw paw paw paw paw paw';
+            addLine(glitchMsg, 'error');
+            playBeep(880, 150);
+            triggerFlash();
+            
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            state.bootComplete = true;
+            state.rebooting = false;
+        }
+
+        // ============================================
+        // MAIN LOOP
+        // ============================================
+        let lastLogTime = 0;
+        let lastCatTime = 0;
+        let lastUpdate = Date.now();
+
+        function mainLoop() {
+            const now = Date.now();
+            const deltaTime = (now - lastUpdate) / 1000;
+            lastUpdate = now;
+            
+            if (!state.bootComplete || state.rebooting) {
+                requestAnimationFrame(mainLoop);
+                return;
+            }
+            
+            // Update corruption
+            updateCorruption(deltaTime);
+            
+            // Update instability
+            updateInstability(deltaTime);
+            
+            // Generate logs
+            const logInterval = 500 + (1 - state.corruptionLevel / 100) * 2500;
+            if (now - lastLogTime > logInterval) {
+                const message = generateLogMessage();
+                const severity = message.includes('ERROR') ? 'error' : message.includes('WARN') ? 'warn' : '';
+                addLine(message, severity);
+                
+                // Only occasionally play typing sound (30% chance)
+                if (Math.random() < 0.3) {
+                    playTypingSound();
+                }
+                
+                // Only beep on errors/warnings sometimes (40% for errors, 20% for warnings)
+                if (severity === 'error' && Math.random() < 0.4) {
+                    playBeep(880, 100);
+                } else if (severity === 'warn' && Math.random() < 0.2) {
+                    playBeep(660, 80);
+                }
+                
+                lastLogTime = now;
+            }
+            
+            // Spawn cats based on events, not continuous probability
+            // Cats appear during:
+            // 1. Threshold crossings (already handled)
+            // 2. Stabilization events (already handled)
+            // 3. Buffer flushes (already handled)
+            // 4. Occasional bursts during high corruption
+            if (state.corruptionLevel > 70 && Math.random() < 0.002) {
+                // Very rare spontaneous cat during high corruption
+                spawnASCIICat();
+                lastCatTime = now;
+            }
+            
+            // Update audio state based on system conditions
+            updateDroneState();
+            
+            // Update shaders
+            updateShaders();
+            
+            requestAnimationFrame(mainLoop);
+        }
+
+        function updateCorruption(deltaTime) {
+            // Natural decay - corruption always trying to stabilize
+            state.corruptionLevel -= 0.3 * deltaTime;
+            
+            // Events that ADD corruption (fighting the decay)
+            let addRate = 0;
+            
+            // Base accumulation (small)
+            if (state.bootComplete && !state.rebooting) {
+                addRate += 0.2;
+            }
+            
+            // Idle adds corruption
+            if (state.isIdle) {
+                addRate += 0.4;
+            }
+            
+            // Fast movement adds corruption
+            if (state.mouseVelocity > 500) {
+                addRate += 1.5;
+            }
+            
+            // Mouse in corners adds corruption
+            if (state.mouseX < 0.33 || state.mouseX > 0.66 || state.mouseY < 0.33 || state.mouseY > 0.66) {
+                addRate += 0.3;
+            }
+            
+            state.corruptionLevel += addRate * deltaTime;
+            state.corruptionLevel = Math.max(0, Math.min(100, state.corruptionLevel));
+            
+            // Threshold breathing: at 85% corruption, trigger stabilization
+            if (state.corruptionLevel > 85 && !state.stabilizing) {
+                triggerStabilization();
+            }
+        }
+
+        function updateInstability(deltaTime) {
+            // Natural decay - instability dissipates over time
+            state.instabilityIndex -= 0.15 * deltaTime;
+            
+            // Events that ADD instability
+            let addRate = 0;
+            
+            // Mouse in corners
+            if (state.mouseX < 0.33 || state.mouseX > 0.66 || state.mouseY < 0.33 || state.mouseY > 0.66) {
+                addRate += 0.15;
+            }
+            
+            // Idle accumulation
+            if (state.isIdle) {
+                addRate += 0.3;
+            }
+            
+            // High corruption adds instability
+            if (state.corruptionLevel > 50) {
+                addRate += (state.corruptionLevel - 50) * 0.01;
+            }
+            
+            state.instabilityIndex += addRate * deltaTime;
+            state.instabilityIndex = Math.max(0, Math.min(100, state.instabilityIndex));
+            
+            // Check thresholds for effects
+            checkThresholds();
+            
+            // Threshold breathing: buffer flush events
+            checkBufferFlush();
+        }
+
+        // Buffer flush events at certain instability levels
+        function checkBufferFlush() {
+            const flushThreshold60 = 60;
+            const flushThreshold80 = 80;
+            
+            if (state.instabilityIndex >= flushThreshold60 && !state.flushedAt60) {
+                triggerBufferFlush(25);
+                state.flushedAt60 = true;
+            } else if (state.instabilityIndex < flushThreshold60) {
+                state.flushedAt60 = false;
+            }
+            
+            if (state.instabilityIndex >= flushThreshold80 && !state.flushedAt80) {
+                triggerBufferFlush(30);
+                state.flushedAt80 = true;
+            } else if (state.instabilityIndex < flushThreshold80) {
+                state.flushedAt80 = false;
+            }
+        }
+
+        function triggerBufferFlush(percentage) {
+            addLine('MEOW.SYS: Buffer overflow detected', 'warn');
+            addLine(`Flushing buffers... ${percentage}% freed`, '');
+            
+            // Spawn a cat during flush event
+            if (Math.random() < 0.6) {
+                setTimeout(spawnASCIICat, 300);
+            }
+            
+            // Drop corruption and instability
+            state.corruptionLevel = Math.max(0, state.corruptionLevel - (state.corruptionLevel * percentage / 100));
+            state.instabilityIndex = Math.max(0, state.instabilityIndex - (state.instabilityIndex * percentage / 100));
+            
+            // Visual feedback
+            triggerFlash('#33ff33', 100);
+            playBeep(550, 200);
+        }
+
+        function triggerStabilization() {
+            state.stabilizing = true;
+            
+            addLine('CRITICAL: Corruption exceeds threshold', 'error');
+            addLine('Initiating stabilization protocol...', 'warn');
+            
+            // Spawn cats during stabilization crisis
+            spawnASCIICat();
+            
+            setTimeout(() => {
+                addLine('MEOW.SYS: Purging corrupted sectors', '');
+                spawnASCIICat();
+                addLine('Reallocating toe bean memory...', '');
+                addLine('Stabilization complete', '');
+                
+                // Major reset - drop back to mid-range
+                state.corruptionLevel = random(35, 50);
+                state.instabilityIndex = random(20, 35);
+                
+                // Visual feedback
+                triggerFlash('#33ff33', 200);
+                playBeep(440, 300);
+                
+                state.stabilizing = false;
+            }, 2000);
+        }
+
+        function checkThresholds() {
+            const thresholds = [25, 50, 75, 100];
+            
+            thresholds.forEach((threshold, index) => {
+                if (state.instabilityIndex >= threshold && !state.thresholdsPassed[index]) {
+                    state.thresholdsPassed[index] = true;
+                    triggerThresholdEffect(threshold);
+                } else if (state.instabilityIndex < threshold) {
+                    state.thresholdsPassed[index] = false;
+                }
+            });
+        }
+
+        function triggerThresholdEffect(threshold) {
+            switch(threshold) {
+                case 25:
+                    triggerFlash('#33ff33', 50);
+                    state.corruptionLevel = Math.min(100, state.corruptionLevel + 3);
+                    break;
+                case 50:
+                    for (let i = 0; i < 5; i++) {
+                        setTimeout(() => addLine(generateLogMessage(), 'error'), i * 200);
+                    }
+                    playBeep(660, 200);
+                    state.corruptionLevel = Math.min(100, state.corruptionLevel + 5);
+                    break;
+                case 75:
+                    triggerFlash('#ff3333', 50);
+                    spawnASCIICat();
+                    playBeep(220, 300);
+                    state.corruptionLevel = Math.min(100, state.corruptionLevel + 8);
+                    break;
+                case 100:
+                    triggerCrash();
+                    break;
+            }
+        }
+
+        async function triggerCrash() {
+            state.rebooting = true;
+            
+            // Garbage text
+            for (let i = 0; i < 30; i++) {
+                await new Promise(resolve => setTimeout(resolve, 50));
+                addLine('MEOW '.repeat(randomInt(5, 15)), 'error');
+            }
+            
+            // Spawn multiple cats
+            for (let i = 0; i < 3; i++) {
+                spawnASCIICat();
+            }
+            
+            triggerFlash('#ff3333', 200);
+            playBeep(880, 500);
+            
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            triggerFlash('#000000', 500);
+            
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            
+            // Reset everything
+            state.corruptionLevel = 0;
+            state.instabilityIndex = 0;
+            state.thresholdsPassed = [false, false, false, false];
+            state.flushedAt60 = false;
+            state.flushedAt80 = false;
+            state.stabilizing = false;
+            state.seed = Math.random() * 10000;
+            
+            bootSequence();
+        }
+
+        // ============================================
+        // CANVAS EFFECTS
+        // ============================================
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        function updateShaders() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const corruption = state.corruptionLevel / 100;
+            const instability = state.instabilityIndex / 100;
+            
+            // Scanlines
+            drawScanlines(corruption, instability);
+            
+            // Noise
+            if (Math.random() < corruption * 0.5) {
+                drawNoise(corruption);
+            }
+            
+            // Displacement glitch
+            if (Math.random() < corruption * 0.1 || state.mouseVelocity > 1000) {
+                drawDisplacement();
+            }
+        }
+
+        function drawScanlines(corruption, instability) {
+            const intensity = 0.05 + corruption * 0.1 + (state.isIdle ? 0.15 : 0);
+            
+            // Mouse position affects scanlines
+            const mouseEffect = state.mouseX < 0.33 ? 0.05 : 0;
+            
+            ctx.strokeStyle = `rgba(51, 255, 51, ${intensity + mouseEffect})`;
+            ctx.lineWidth = 1;
+            
+            for (let y = 0; y < canvas.height; y += 2) {
+                const offset = Math.sin(y * 0.1 + Date.now() * 0.001) * 2;
+                ctx.beginPath();
+                ctx.moveTo(0, y + offset);
+                ctx.lineTo(canvas.width, y + offset);
+                ctx.stroke();
+            }
+            
+            // Brighter scanline at mouse Y
+            ctx.strokeStyle = `rgba(51, 255, 51, 0.2)`;
+            ctx.beginPath();
+            const mouseYPx = state.mouseY * canvas.height;
+            ctx.moveTo(0, mouseYPx);
+            ctx.lineTo(canvas.width, mouseYPx);
+            ctx.stroke();
+        }
+
+        function drawNoise(intensity) {
+            const imageData = ctx.createImageData(canvas.width, canvas.height);
+            const data = imageData.data;
+            
+            for (let i = 0; i < data.length; i += 4) {
+                if (Math.random() < intensity * 0.02) {
+                    const val = Math.random() * 255;
+                    data[i] = val;
+                    data[i + 1] = val;
+                    data[i + 2] = val;
+                    data[i + 3] = intensity * 50;
+                }
+            }
+            
+            ctx.putImageData(imageData, 0, 0);
+        }
+
+        function drawDisplacement() {
+            const segments = randomInt(5, 15);
+            ctx.strokeStyle = `rgba(51, 255, 51, 0.3)`;
+            ctx.lineWidth = 2;
+            
+            for (let i = 0; i < segments; i++) {
+                const y = randomInt(0, canvas.height);
+                const offset = randomInt(-50, 50);
+                
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+            
+            // Audio on visual glitch
+            if (Math.random() < 0.5) {
+                playGlitchBurst();
+            }
+        }
+
+        // ============================================
+        // INTERACTIONS
+        // ============================================
+        const cursorGlow = document.getElementById('cursor-glow');
+
+        document.addEventListener('mousemove', (e) => {
+            const prevX = state.mouseX;
+            const prevY = state.mouseY;
+            
+            state.mouseX = e.clientX / window.innerWidth;
+            state.mouseY = e.clientY / window.innerHeight;
+            
+            // Calculate velocity
+            const dx = state.mouseX - prevX;
+            const dy = state.mouseY - prevY;
+            const distance = Math.sqrt(dx * dx + dy * dy) * 1000;
+            const timeDelta = (Date.now() - state.lastMoveTime) / 1000;
+            state.mouseVelocity = distance / (timeDelta || 0.016);
+            
+            state.lastMoveTime = Date.now();
+            state.isIdle = false;
+            
+            // Update cursor glow
+            cursorGlow.style.left = e.clientX + 'px';
+            cursorGlow.style.top = e.clientY + 'px';
+            
+            // Scanline ripple on fast movement
+            if (state.mouseVelocity > 500) {
+                createRipple(e.clientX, e.clientY);
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            const now = Date.now();
+            if (now - state.lastClickTime < 2000) return; // Cooldown
+            
+            state.lastClickTime = now;
+            triggerGlitchBurst();
+        });
+
+        function triggerGlitchBurst() {
+            triggerFlash();
+            playBeep(880, 100);
+            playGlitchBurst();
+            
+            // Force corrupted logs
+            for (let i = 0; i < 3; i++) {
+                setTimeout(() => {
+                    addLine(generateLogMessage(), 'error');
+                }, i * 100);
+            }
+            
+            // Maybe spawn cat
+            if (Math.random() < 0.5) {
+                setTimeout(spawnASCIICat, 200);
+            }
+            
+            // Add instability and corruption (fighting against decay)
+            state.instabilityIndex = Math.min(100, state.instabilityIndex + 8);
+            state.corruptionLevel = Math.min(100, state.corruptionLevel + 5);
+            
+            // Visual burst
+            drawDisplacement();
+        }
+
+        function createRipple(x, y) {
+            const ripple = document.createElement('div');
+            ripple.style.position = 'fixed';
+            ripple.style.left = x + 'px';
+            ripple.style.top = y + 'px';
+            ripple.style.width = '5px';
+            ripple.style.height = '100vh';
+            ripple.style.background = 'rgba(51, 255, 51, 0.3)';
+            ripple.style.pointerEvents = 'none';
+            ripple.style.zIndex = '50';
+            document.body.appendChild(ripple);
+            
+            setTimeout(() => ripple.remove(), 200);
+        }
+
+        // Idle detection
+        setInterval(() => {
+            if (Date.now() - state.lastMoveTime > 20000) {
+                state.isIdle = true;
+            }
+        }, 1000);
+
+        // ============================================
+        // AUDIO
+        // ============================================
+        const audioState = {
+            drone: null,
+            droneGain: null,
+            droneActive: false,
+            lastLogCount: 0,
+            lastCorruptionLevel: 0,
+            melodyTimeout: null,
+            accumulatedGlitches: 0
+        };
+
+        function initAudio() {
+            if (!state.audioContext) {
+                state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        // Ambient Drone - only active during certain states
+        function startAmbientDrone() {
+            if (!state.audioEnabled || !state.audioContext || audioState.droneActive) return;
+            
+            try {
+                // Create two detuned oscillators for richness
+                const osc1 = state.audioContext.createOscillator();
+                const osc2 = state.audioContext.createOscillator();
+                const osc3 = state.audioContext.createOscillator();
+                
+                // LFO for modulation
+                const lfo = state.audioContext.createOscillator();
+                const lfoGain = state.audioContext.createGain();
+                
+                // Filter for character
+                const filter = state.audioContext.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 200;
+                filter.Q.value = 2;
+                
+                // Main gain
+                audioState.droneGain = state.audioContext.createGain();
+                audioState.droneGain.gain.value = 0;
+                
+                // Setup oscillators
+                osc1.type = 'sawtooth';
+                osc1.frequency.value = 55; // Low A
+                
+                osc2.type = 'sawtooth';
+                osc2.frequency.value = 55.5; // Slightly detuned
+                
+                osc3.type = 'sine';
+                osc3.frequency.value = 110; // Octave up, very quiet
+                
+                // LFO setup
+                lfo.frequency.value = 0.1; // Slow wobble
+                lfoGain.gain.value = 2;
+                
+                lfo.connect(lfoGain);
+                lfoGain.connect(osc1.frequency);
+                lfoGain.connect(osc2.frequency);
+                
+                // Connect everything
+                osc1.connect(filter);
+                osc2.connect(filter);
+                osc3.connect(audioState.droneGain);
+                filter.connect(audioState.droneGain);
+                audioState.droneGain.connect(state.audioContext.destination);
+                
+                // Start
+                osc1.start();
+                osc2.start();
+                osc3.start();
+                lfo.start();
+                
+                audioState.drone = { osc1, osc2, osc3, lfo };
+                audioState.droneActive = true;
+                
+                // Fade in
+                audioState.droneGain.gain.linearRampToValueAtTime(
+                    0.02, 
+                    state.audioContext.currentTime + 2.0
+                );
+            } catch (e) {
+                console.error('Drone audio failed:', e);
+            }
+        }
+
+        function stopAmbientDrone() {
+            if (audioState.drone && audioState.droneActive) {
+                try {
+                    // Fade out first
+                    if (audioState.droneGain) {
+                        audioState.droneGain.gain.linearRampToValueAtTime(
+                            0.001,
+                            state.audioContext.currentTime + 1.5
+                        );
+                    }
+                    
+                    setTimeout(() => {
+                        if (audioState.drone) {
+                            audioState.drone.osc1.stop();
+                            audioState.drone.osc2.stop();
+                            audioState.drone.osc3.stop();
+                            audioState.drone.lfo.stop();
+                            audioState.drone = null;
+                            audioState.droneGain = null;
+                            audioState.droneActive = false;
+                        }
+                    }, 1500);
+                } catch (e) {
+                    // Already stopped
+                    audioState.droneActive = false;
+                }
+            }
+        }
+
+        function updateDroneState() {
+            if (!state.audioEnabled || !state.audioContext) return;
+            
+            // Drone activates when crossing certain instability thresholds
+            const shouldDroneBeActive = (
+                state.instabilityIndex > 40 || 
+                state.corruptionLevel > 60 ||
+                state.isIdle
+            );
+            
+            if (shouldDroneBeActive && !audioState.droneActive) {
+                startAmbientDrone();
+            } else if (!shouldDroneBeActive && audioState.droneActive) {
+                stopAmbientDrone();
+            }
+            
+            // Modulate existing drone volume based on corruption (keep it low)
+            if (audioState.droneGain && audioState.droneActive) {
+                const targetVolume = 0.015 + (state.corruptionLevel / 100) * 0.025;
+                audioState.droneGain.gain.linearRampToValueAtTime(
+                    targetVolume, 
+                    state.audioContext.currentTime + 0.5
+                );
+            }
+        }
+
+        // Typing Sounds - triggered when logs are generated
+        function playTypingSound() {
+            if (!state.audioEnabled || !state.audioContext) return;
+            
+            try {
+                const now = state.audioContext.currentTime;
+                
+                // Create short click
+                const osc = state.audioContext.createOscillator();
+                const gain = state.audioContext.createGain();
+                const filter = state.audioContext.createBiquadFilter();
+                
+                // Corruption affects variation
+                const corruption = state.corruptionLevel / 100;
+                
+                // At low corruption: less frequency variation (standard beeps)
+                // At high corruption: more frequency variation (melody-like)
+                const freqVariation = 200 + (corruption * 600); // 200-800Hz range
+                const baseFreq = 1000 + (Math.random() * 2 - 1) * freqVariation;
+                
+                osc.frequency.value = baseFreq;
+                osc.type = 'square';
+                
+                filter.type = 'bandpass';
+                filter.frequency.value = random(1000, 2000);
+                filter.Q.value = random(5, 10);
+                
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(state.audioContext.destination);
+                
+                // Volume dynamics tied to corruption level
+                // Low corruption: tight volume range (consistent beeps)
+                // High corruption: wide volume range (dynamic, melody-like)
+                let volume;
+                
+                if (corruption < 0.3) {
+                    // Early stage: very consistent volume (80% tight, 20% slight variation)
+                    const volumeRoll = Math.random();
+                    volume = volumeRoll < 0.8 ?
+                        random(0.006, 0.008) :  // 80%: tight consistent
+                        random(0.004, 0.012);   // 20%: slight variation
+                } else if (corruption < 0.6) {
+                    // Mid stage: moderate variation emerging
+                    const volumeRoll = Math.random();
+                    volume = volumeRoll < 0.6 ?
+                        random(0.004, 0.009) :  // 60%: quiet-medium
+                        volumeRoll < 0.9 ?
+                        random(0.009, 0.016) :  // 30%: medium
+                        random(0.016, 0.025);   // 10%: louder accents
+                } else {
+                    // High corruption: full dynamic range (melody-like)
+                    const volumeRoll = Math.random();
+                    volume = volumeRoll < 0.7 ?
+                        random(0.003, 0.008) :  // 70%: very quiet
+                        volumeRoll < 0.9 ?
+                        random(0.008, 0.018) :  // 20%: medium
+                        random(0.018, 0.030);   // 10%: loud peaks
+                }
+                
+                gain.gain.setValueAtTime(volume, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+                
+                osc.start(now);
+                osc.stop(now + 0.03);
+            } catch (e) {
+                // Continue silently
+            }
+        }
+
+        // Enhanced Error Beeps
+        function playBeep(frequency, duration) {
+            if (!state.audioEnabled || !state.audioContext) return;
+            
+            try {
+                const now = state.audioContext.currentTime;
+                const oscillator = state.audioContext.createOscillator();
+                const gainNode = state.audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(state.audioContext.destination);
+                
+                oscillator.frequency.value = frequency;
+                oscillator.type = 'square';
+                
+                // Dynamic volume: 60% quiet, 30% medium, 10% loud
+                const volumeRoll = Math.random();
+                const volume = volumeRoll < 0.6 ?
+                    random(0.02, 0.04) :   // 60%: quiet
+                    volumeRoll < 0.9 ?
+                    random(0.04, 0.07) :   // 30%: medium
+                    random(0.07, 0.12);    // 10%: loud
+                
+                gainNode.gain.setValueAtTime(volume, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.005, now + duration / 1000);
+                
+                oscillator.start(now);
+                oscillator.stop(now + duration / 1000);
+            } catch (e) {
+                // Audio failed, continue silently
+            }
+        }
+        
+        // POST Beep (Power-On Self Test)
+        function playPOSTBeep(duration) {
+            if (!state.audioEnabled || !state.audioContext) return;
+            
+            try {
+                const now = state.audioContext.currentTime;
+                const oscillator = state.audioContext.createOscillator();
+                const gainNode = state.audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(state.audioContext.destination);
+                
+                oscillator.frequency.value = 1000; // Classic 1kHz POST beep
+                oscillator.type = 'square';
+                
+                gainNode.gain.setValueAtTime(0.15, now);
+                gainNode.gain.setValueAtTime(0.15, now + duration / 1000);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + duration / 1000 + 0.1);
+                
+                oscillator.start(now);
+                oscillator.stop(now + duration / 1000 + 0.1);
+                
+                return oscillator;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        // Glitch Burst
+        function playGlitchBurst() {
+            if (!state.audioEnabled || !state.audioContext) return;
+            
+            try {
+                const now = state.audioContext.currentTime;
+                const duration = random(0.05, 0.15);
+                
+                // White noise
+                const bufferSize = state.audioContext.sampleRate * duration;
+                const buffer = state.audioContext.createBuffer(1, bufferSize, state.audioContext.sampleRate);
+                const data = buffer.getChannelData(0);
+                
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                
+                const noise = state.audioContext.createBufferSource();
+                noise.buffer = buffer;
+                
+                // Heavy filtering
+                const filter = state.audioContext.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = random(500, 3000);
+                filter.Q.value = random(10, 20);
+                
+                const gain = state.audioContext.createGain();
+                
+                // Dynamic volume: 70% quiet, 20% medium, 10% loud
+                const volumeRoll = Math.random();
+                const volume = volumeRoll < 0.7 ?
+                    random(0.015, 0.035) :  // 70%: quiet
+                    volumeRoll < 0.9 ?
+                    random(0.035, 0.06) :   // 20%: medium
+                    random(0.06, 0.1);      // 10%: loud
+                
+                gain.gain.setValueAtTime(volume, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(state.audioContext.destination);
+                
+                noise.start(now);
+                
+                // Accumulate glitches
+                audioState.accumulatedGlitches++;
+                
+                // If we've accumulated enough glitches, maybe trigger melody
+                if (audioState.accumulatedGlitches > 10 && Math.random() < 0.3) {
+                    setTimeout(() => {
+                        if (state.corruptionLevel > 30) {
+                            playCorruptMelody();
+                        }
+                    }, random(1000, 3000));
+                    audioState.accumulatedGlitches = 0;
+                }
+            } catch (e) {
+                // Continue silently
+            }
+        }
+
+        // Corrupt Chiptune Melody - triggered by accumulated glitches, not time
+        const melodyNotes = [220, 247, 262, 294, 330]; // A, B, C, D, E (pentatonic-ish)
+        
+        function playCorruptMelody() {
+            if (!state.audioEnabled || !state.audioContext || state.corruptionLevel < 30) return;
+            
+            try {
+                const noteCount = randomInt(3, 7);
+                const corruption = state.corruptionLevel / 100;
+                
+                for (let i = 0; i < noteCount; i++) {
+                    setTimeout(() => {
+                        playMelodyNote(corruption);
+                        
+                        // Sometimes note sticks/repeats
+                        if (Math.random() < corruption * 0.4) {
+                            setTimeout(() => playMelodyNote(corruption), 50);
+                            setTimeout(() => playMelodyNote(corruption), 100);
+                        }
+                    }, i * random(150, 400));
+                }
+            } catch (e) {
+                // Continue silently
+            }
+        }
+
+        function playMelodyNote(corruption) {
+            if (!state.audioEnabled || !state.audioContext) return;
+            
+            try {
+                const now = state.audioContext.currentTime;
+                const osc = state.audioContext.createOscillator();
+                const gain = state.audioContext.createGain();
+                
+                // Pick note with corruption causing drift
+                let freq = pick(melodyNotes);
+                if (Math.random() < corruption) {
+                    freq *= random(0.95, 1.05); // Detune
+                }
+                
+                osc.frequency.value = freq;
+                osc.type = Math.random() < corruption ? 'sawtooth' : 'square';
+                
+                // Bit crush effect at high corruption
+                if (Math.random() < corruption * 0.5) {
+                    const crusher = state.audioContext.createWaveShaper();
+                    const curve = new Float32Array(256);
+                    const bits = Math.floor(8 - corruption * 6); // Reduce bits
+                    for (let i = 0; i < 256; i++) {
+                        const x = (i - 128) / 128;
+                        curve[i] = Math.round(x * Math.pow(2, bits)) / Math.pow(2, bits);
+                    }
+                    crusher.curve = curve;
+                    osc.connect(crusher);
+                    crusher.connect(gain);
+                } else {
+                    osc.connect(gain);
+                }
+                
+                gain.connect(state.audioContext.destination);
+                
+                const noteDuration = random(0.1, 0.3);
+                
+                // Dynamic volume: 65% quiet, 25% medium, 10% loud
+                const volumeRoll = Math.random();
+                const volume = volumeRoll < 0.65 ?
+                    random(0.04, 0.07) :    // 65%: quiet
+                    volumeRoll < 0.9 ?
+                    random(0.07, 0.11) :    // 25%: medium
+                    random(0.11, 0.16);     // 10%: loud
+                
+                gain.gain.setValueAtTime(volume, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + noteDuration);
+                
+                osc.start(now);
+                osc.stop(now + noteDuration);
+            } catch (e) {
+                // Continue silently
+            }
+        }
+
+        const muteBtn = document.getElementById('mute-btn');
+        muteBtn.addEventListener('click', () => {
+            state.audioEnabled = !state.audioEnabled;
+            muteBtn.textContent = state.audioEnabled ? 'MUTE' : 'UNMUTE';
+            
+            if (!state.audioEnabled) {
+                stopAmbientDrone();
+                if (audioState.melodyTimeout) {
+                    clearTimeout(audioState.melodyTimeout);
+                    audioState.melodyTimeout = null;
+                }
+            } else {
+                if (state.audioContext) {
+                    updateDroneState();
+                }
+            }
+        });
+
+        // ============================================
+        // FLASH EFFECT
+        // ============================================
+        const flash = document.getElementById('flash');
+
+        function triggerFlash(color = '#ffffff', duration = 16) {
+            flash.style.background = color;
+            flash.style.opacity = '1';
+            setTimeout(() => {
+                flash.style.opacity = '0';
+            }, duration);
+        }
+
+        // ============================================
+        // INITIALIZATION
+        // ============================================
+        window.addEventListener('load', () => {
+            bootSequence().then(() => {
+                mainLoop();
+            });
+        });
+
+        // Enable audio on first interaction (browser autoplay policy)
+        let audioInitialized = false;
+        document.addEventListener('click', () => {
+            if (!audioInitialized) {
+                initAudio();
+                audioInitialized = true;
+            }
+        }, { once: true });
+    </script>
+</body>
+</html>
